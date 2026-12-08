@@ -1,0 +1,19 @@
+# TLC state dump / temporary files
+states/
+*_TTrace_*.tla
+*_TTrace_*.bin
+*.old
+*.st
+*.dot
+*.pdf
+*.aux
+*.log
+*.dvi
+*.tex
+
+# Downloaded TLA+ jar (run `make setup-jar` to re-download)
+tools/tla2tools.jar
+
+# OS / Editor
+.DS_Store
+.vscode/.ropeproject
