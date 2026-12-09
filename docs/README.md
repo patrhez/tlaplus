@@ -45,7 +45,7 @@
 | :--- | :--- | :--- | :--- | :--- |
 | **Phase 0** | `tools/`, `Makefile`, `docs/` | 搭建命令行 JDK + `tla2tools.jar` 环境，了解 VS Code 插件能力 | `pcal.trans` 翻译、`tlc2.TLC` 检测、`.tla` & `.cfg` 结构 | 已完成 |
 | **Phase 1** | `specs/01_naive/` | 理想同步世界 + 并发用户抢库存 → 让 TLC 抓出**超卖 Bug**，并用原子事务修复 | PlusCal 进程（`process`）、标签（Label / 原子边界）、`TypeOK`、不变量、读懂反例 Trace | 已完成 |
-| **Phase 2** | `specs/02_network_fault/` | 引入网络丢包、回包丢失（超时未知）、明确业务失败 → 抓出**超时误回滚导致白嫖资损**与**无幂等重复发奖** | 非确定性选择（`either ... or`）、消息队列/网络抽象、Safety 违规分析 | 待开始 |
+| **Phase 2** | `specs/02_network_fault/` | 引入网络丢包、回包丢失（超时未知）、明确业务失败 → 抓出**超时误回滚导致白嫖资损**与**无幂等重复发奖** | 非确定性选择（`either ... or`）、消息队列/网络抽象、Safety 违规分析 | 已完成 |
 | **Phase 3** | `specs/03_outbox_retry/` | 落地正确架构：本地事务（扣库存 + `PENDING` 订单）+ 幂等键 + 异步重试/补偿；区分“超时重试”与“明确失败退库存” | Fairness（`fair process`）、时序逻辑（`<>`、`[]`、`~>`）、Liveness 验证 | 待开始 |
 | **Phase 4** | `specs/04_pure_tla/` | 将核心模型用**纯 TLA+** 重写一遍，与 PlusCal 自动生成的 TLA+ 对照 | `Init`、`Next`、`UNCHANGED`、状态机数学本质 | 待开始 |
 | **Phase 5** | `specs/05_concurrent_cancel/`（可选进阶） | 引入“用户主动取消订单”与“异步补偿重试”并发竞态，验证关单/状态互斥协议 | 复杂并发竞态、协议设计 | 待开始 |
@@ -57,3 +57,4 @@
 - [01-setup-and-tooling.md](./01-setup-and-tooling.md)：命令行工具链配置、常用命令与 VS Code TLA+ 插件功能说明
 - [02-phase1-naive-and-atomic.md](./02-phase1-naive-and-atomic.md)：Phase 1 — 并发超卖反例分析、原子事务修复与 PlusCal → TLA+ 翻译对照
 - [phase1-bfs-visualizer.html](./phase1-bfs-visualizer.html)：Phase 1 交互式可视化 — 基于本地真实 TLC 输出对比 `OrderNaive` 与 `OrderAtomic` 的完整 BFS 探索过程、FIFO 队列、指纹去重与最短反例路径
+- [03-phase2-network-faults.md](./03-phase2-network-faults.md)：Phase 2 — 不可靠网络建模、超时误回滚白嫖资损（`OrderTimeoutBug`）与无幂等重复发奖（`OrderNoIdemBug`）反例剖析

@@ -7,8 +7,8 @@
 ## 1. 当前状态快照
 
 - **最后更新**：2026-12-09
-- **当前已完成**：Phase 0（环境与工具链）、Phase 1（理想同步世界 + 并发超卖反例 + 原子修复）
-- **下一步目标**：**Phase 2（`specs/02_network_fault/`）** — 引入不可靠网络、超时未知与下游明确业务失败，用 TLC 抓出“超时误回滚导致白嫖资损”和“无幂等键导致重复发奖”两个经典分布式 Bug。
+- **当前已完成**：Phase 0（环境与工具链）、Phase 1（理想同步世界 + 并发超卖反例 + 原子修复 + 交互式 BFS 可视化）、Phase 2（不可靠网络故障建模：`OrderTimeoutBug` 超时误回滚资损 + `OrderNoIdemBug` 无幂等重复发奖）
+- **下一步目标**：**Phase 3（`specs/03_outbox_retry/`）** — 组合本地事务 + 幂等键（持久化 `OK`/`BIZ_FAIL`）+ 异步补偿重试，并引入 `fair process` 与时序逻辑，同时验证全部 Safety 不变量与 Liveness 最终一致性。
 
 ---
 
@@ -42,12 +42,12 @@
     - `specs/01_naive/OrderAtomic.tla` + `.cfg`（预期通过：9 个不同状态，5 条 Safety 不变量全通过）
     - `docs/02-phase1-naive-and-atomic.md`
     - `docs/phase1-bfs-visualizer.html`（交互式 BFS 状态图可视化，基于真实 TLC `-dump dot` 数据）
-- [ ] **Phase 2：引入网络故障与下游语义（`specs/02_network_fault/`）** ← **NEXT**
-  - 计划产物：
-    1. `OrderTimeoutBug.tla` + `.cfg`：建模请求丢失 / 回包丢失（超时）/ 明确成功 / 明确业务失败；模拟错误直觉“超时后回滚库存并取消订单” → 让 TLC 抓出**资损反例**（下游已发奖，但上游超时误退库存，违背账实一致/无白嫖不变量）。
-    2. `OrderNoIdemBug.tla` + `.cfg`：模拟“超时不回滚、改为直接重试”，但下游**未做幂等校验** → 让 TLC 抓出**重复发奖反例**（违背 `NoDuplicateReward`）。
-    3. `docs/03-phase2-network-faults.md`：详解非确定性（`either ... or`）、网络消息抽象与两条经典反例 Trace。
-- [ ] **Phase 3：工程级正确方案 — 本地事务 + 幂等键 + 异步补偿重试（`specs/03_outbox_retry/`）**
+- [x] **Phase 2：引入网络故障与下游语义（`specs/02_network_fault/`）**
+  - 产物：
+    - `specs/02_network_fault/OrderTimeoutBug.tla` + `.cfg`（预期失败：TLC 5 步反例抓出 `NoFreeReward` 违例，下游已发奖但上游超时退库存，31 生成 / 27 不同状态）
+    - `specs/02_network_fault/OrderNoIdemBug.tla` + `.cfg`（预期失败：TLC 9 步反例抓出 `NoDuplicateReward` 违例，超时重试但下游无幂等导致 `rewards = 2`，248 生成 / 143 不同状态）
+    - `docs/03-phase2-network-faults.md`
+- [ ] **Phase 3：工程级正确方案 — 本地事务 + 幂等键 + 异步补偿重试（`specs/03_outbox_retry/`）** ← **NEXT**
   - 计划内容：
     - 本地事务原子扣库存并写 `PENDING` 订单；
     - 下游用 `idempotencyKey` 持久化去重并缓存终态结果（成功/明确失败）；
@@ -66,9 +66,10 @@
 | 日期 | 阶段 | 本次完成摘要 |
 | :--- | :--- | :--- |
 | 2026-12-08 ~ 09 | Phase 0 & Phase 1 | 明确订单+扣库存+下游幂等发奖（含明确失败退库存）建模路线；安装 OpenJDK 27 与 `tla2tools.jar`；完成 `OrderNaive`（抓超卖）与 `OrderAtomic`（原子修复）；沉淀 `docs/01`、`docs/02` 与交接文档。 |
+| 2026-12-09 | Phase 1 可视化 & Phase 2 | 基于真实 TLC `-dump dot` 数据制作交互式 BFS 可视化页面 `docs/phase1-bfs-visualizer.html`；完成 Phase 2 双进程不可靠网络建模：`OrderTimeoutBug`（5 步抓出 `NoFreeReward` 白嫖资损）与 `OrderNoIdemBug`（9 步抓出 `NoDuplicateReward` 重复发奖）；沉淀 `docs/03-phase2-network-faults.md`。 |
 
 ---
 
 ## 5. 下次新开 Session 可以直接发送的开场白
 
-> 请先阅读 `docs/PROGRESS.md` 和 `docs/README.md`，我们继续推进下一阶段（Phase 2：`specs/02_network_fault/`）。
+> 请先阅读 `docs/PROGRESS.md` 和 `docs/README.md`，我们继续推进下一阶段（Phase 3：`specs/03_outbox_retry/`）。
