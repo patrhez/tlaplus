@@ -41,6 +41,7 @@
     - `specs/01_naive/OrderNaive.tla` + `.cfg`（预期失败：TLC 5 步反例抓出 `NoOversell` 违例，`stock = -1`）
     - `specs/01_naive/OrderAtomic.tla` + `.cfg`（预期通过：9 个不同状态，5 条 Safety 不变量全通过）
     - `docs/02-phase1-naive-and-atomic.md`
+    - `docs/phase1-bfs-visualizer.html`（交互式 BFS 状态图可视化，基于真实 TLC `-dump dot` 数据）
 - [ ] **Phase 2：引入网络故障与下游语义（`specs/02_network_fault/`）** ← **NEXT**
   - 计划产物：
     1. `OrderTimeoutBug.tla` + `.cfg`：建模请求丢失 / 回包丢失（超时）/ 明确成功 / 明确业务失败；模拟错误直觉“超时后回滚库存并取消订单” → 让 TLC 抓出**资损反例**（下游已发奖，但上游超时误退库存，违背账实一致/无白嫖不变量）。

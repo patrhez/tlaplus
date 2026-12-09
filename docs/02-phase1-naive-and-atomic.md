@@ -3,6 +3,7 @@
 本阶段通过两个极简模型入门 PlusCal 与 TLC：
 - **有 Bug 版本**：[`specs/01_naive/OrderNaive.tla`](../specs/01_naive/OrderNaive.tla)（非原子“先查库存再扣库存” → TLC 抓出超卖）
 - **修复版本**：[`specs/01_naive/OrderAtomic.tla`](../specs/01_naive/OrderAtomic.tla)（合并为原子事务 → TLC 穷举全部状态通过）
+- **交互式 BFS 可视化**：直接用浏览器打开 [`phase1-bfs-visualizer.html`](./phase1-bfs-visualizer.html)，逐步回放 TLC 真实的广度优先搜索队列、指纹去重与反例捕获过程。
 
 ---
 

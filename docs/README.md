@@ -56,3 +56,4 @@
 
 - [01-setup-and-tooling.md](./01-setup-and-tooling.md)：命令行工具链配置、常用命令与 VS Code TLA+ 插件功能说明
 - [02-phase1-naive-and-atomic.md](./02-phase1-naive-and-atomic.md)：Phase 1 — 并发超卖反例分析、原子事务修复与 PlusCal → TLA+ 翻译对照
+- [phase1-bfs-visualizer.html](./phase1-bfs-visualizer.html)：Phase 1 交互式可视化 — 基于本地真实 TLC 输出对比 `OrderNaive` 与 `OrderAtomic` 的完整 BFS 探索过程、FIFO 队列、指纹去重与最短反例路径

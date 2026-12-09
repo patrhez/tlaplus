@@ -1,0 +1,1941 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TLA+ Phase 1 可视化：OrderNaive vs OrderAtomic 与 TLC BFS 探索过程</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --surface-2: #162032;
+      --surface-3: #283548;
+      --border: #334155;
+      --border-soft: rgba(148, 163, 184, 0.16);
+      --text: #f1f5f9;
+      --text-muted: #94a3b8;
+      --text-dim: #64748b;
+      --blue: #38bdf8;
+      --blue-bg: rgba(56, 189, 248, 0.14);
+      --amber: #fbbf24;
+      --amber-bg: rgba(251, 191, 36, 0.14);
+      --green: #34d399;
+      --green-bg: rgba(52, 211, 153, 0.14);
+      --red: #fb7185;
+      --red-strong: #f43f5e;
+      --red-bg: rgba(244, 63, 94, 0.16);
+      --purple: #c084fc;
+      --purple-bg: rgba(192, 132, 252, 0.14);
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: var(--sans);
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.5;
+      overflow-x: hidden;
+    }
+
+    /* Header */
+    header {
+      background: linear-gradient(135deg, #0f172a 0%, #172554 60%, #1e1b4b 100%);
+      border-bottom: 1px solid var(--border);
+      padding: 16px 24px;
+    }
+
+    .header-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .title-group h1 {
+      font-size: 19px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .badge-real {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(52, 211, 153, 0.16);
+      color: var(--green);
+      border: 1px solid rgba(52, 211, 153, 0.35);
+    }
+
+    .title-group p {
+      font-size: 12.5px;
+      color: var(--text-muted);
+      margin-top: 3px;
+    }
+
+    /* Mode Tabs */
+    .mode-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .mode-btn {
+      background: rgba(15, 23, 42, 0.65);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      padding: 8px 13px;
+      border-radius: 10px;
+      cursor: pointer;
+      font-size: 12.5px;
+      font-weight: 600;
+      transition: all 0.18s ease;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .mode-btn:hover {
+      border-color: var(--blue);
+      color: var(--text);
+    }
+
+    .mode-btn.active {
+      background: var(--blue-bg);
+      border-color: var(--blue);
+      color: #fff;
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.35);
+    }
+
+    .mode-btn.active.danger {
+      background: var(--red-bg);
+      border-color: var(--red-strong);
+      box-shadow: 0 0 0 1px rgba(244, 63, 94, 0.35);
+    }
+
+    .mode-btn.active.safe {
+      background: var(--green-bg);
+      border-color: var(--green);
+      box-shadow: 0 0 0 1px rgba(52, 211, 153, 0.35);
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    /* Comparison strip */
+    .compare-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 10px;
+      margin-top: 14px;
+    }
+
+    .compare-card {
+      background: rgba(15, 23, 42, 0.55);
+      border: 1px solid var(--border-soft);
+      border-radius: 10px;
+      padding: 9px 12px;
+      font-size: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .compare-card strong { font-size: 13px; color: var(--text); }
+    .compare-card .sub { color: var(--text-muted); font-size: 11.5px; }
+
+    /* Playback Bar */
+    .controls-bar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+
+    .ctrl-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    button.ctrl {
+      background: var(--surface-3);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 6px 11px;
+      border-radius: 8px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    button.ctrl:hover:not(:disabled) {
+      border-color: var(--blue);
+      background: #334155;
+    }
+
+    button.ctrl:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    button.ctrl.primary {
+      background: #0284c7;
+      border-color: #38bdf8;
+    }
+
+    button.ctrl.primary:hover {
+      background: #0369a1;
+    }
+
+    button.ctrl.trace-btn {
+      background: rgba(244, 63, 94, 0.16);
+      border-color: rgba(244, 63, 94, 0.5);
+      color: #fecdd3;
+    }
+
+    button.ctrl.trace-btn.active {
+      background: var(--red-strong);
+      color: #fff;
+      border-color: var(--red);
+    }
+
+    .scrubber-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex: 1;
+      min-width: 210px;
+      max-width: 420px;
+    }
+
+    input[type="range"] {
+      flex: 1;
+      accent-color: var(--blue);
+      cursor: pointer;
+    }
+
+    .step-counter {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--blue);
+      min-width: 82px;
+      text-align: right;
+    }
+
+    .toggle-label {
+      font-size: 12px;
+      color: var(--text-muted);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      user-select: none;
+      padding: 4px 8px;
+      border-radius: 6px;
+      background: var(--surface-2);
+      border: 1px solid var(--border-soft);
+    }
+
+    select.speed-select {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 5px 8px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    /* Main Workspace Layout */
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 410px;
+      gap: 16px;
+      padding: 16px 24px 28px;
+      align-items: start;
+    }
+
+    @media (max-width: 1120px) {
+      .workspace {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+
+    .panel-header {
+      background: var(--surface-2);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .panel-title {
+      font-size: 13px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    /* Graph Canvas */
+    .graph-stage {
+      position: relative;
+      background: radial-gradient(circle at 1px 1px, rgba(148, 163, 184, 0.12) 1px, transparent 0);
+      background-size: 24px 24px;
+      overflow: auto;
+      min-height: 620px;
+      max-height: 78vh;
+    }
+
+    svg#graphSvg {
+      display: block;
+      margin: 0 auto;
+      user-select: none;
+    }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      padding: 8px 14px;
+      background: var(--surface-2);
+      border-top: 1px solid var(--border);
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .legend-swatch {
+      width: 12px;
+      height: 12px;
+      border-radius: 3px;
+      display: inline-block;
+    }
+
+    /* Narration Banner */
+    .narration {
+      padding: 11px 14px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(56, 189, 248, 0.08);
+      font-size: 12.5px;
+      line-height: 1.55;
+      min-height: 54px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .narration.error {
+      background: rgba(244, 63, 94, 0.15);
+      border-bottom-color: rgba(244, 63, 94, 0.35);
+      color: #ffe4e6;
+    }
+
+    .narration.success {
+      background: rgba(52, 211, 153, 0.12);
+      border-bottom-color: rgba(52, 211, 153, 0.35);
+      color: #d1fae5;
+    }
+
+    .narration.dedup {
+      background: rgba(192, 132, 252, 0.12);
+      border-bottom-color: rgba(192, 132, 252, 0.35);
+      color: #f3e8ff;
+    }
+
+    .narration-icon {
+      font-size: 18px;
+      flex-shrink: 0;
+    }
+
+    /* Sidebar Stack */
+    .sidebar {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    /* Telemetry Grid */
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      padding: 12px;
+    }
+
+    .metric-box {
+      background: var(--surface-2);
+      border: 1px solid var(--border-soft);
+      border-radius: 8px;
+      padding: 8px 6px;
+      text-align: center;
+    }
+
+    .metric-val {
+      font-family: var(--mono);
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .metric-lbl {
+      font-size: 10.5px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    /* Queue & Visited */
+    .queue-section {
+      padding: 0 12px 12px;
+    }
+
+    .sub-label {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+      display: flex;
+      justify-content: space-between;
+    }
+
+    .chip-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      min-height: 28px;
+      padding: 6px 8px;
+      background: var(--surface-2);
+      border: 1px solid var(--border-soft);
+      border-radius: 8px;
+      align-items: center;
+    }
+
+    .q-chip {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: var(--amber-bg);
+      color: var(--amber);
+      border: 1px solid rgba(251, 191, 36, 0.4);
+      cursor: pointer;
+    }
+
+    .q-chip.head {
+      background: var(--blue-bg);
+      color: var(--blue);
+      border-color: var(--blue);
+    }
+
+    .q-chip.empty {
+      background: transparent;
+      border: none;
+      color: var(--text-dim);
+      font-weight: 500;
+      cursor: default;
+    }
+
+    /* State Inspector */
+    .inspector-body {
+      padding: 12px;
+      font-size: 12.5px;
+    }
+
+    .fp-line {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text-dim);
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+
+    .var-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-family: var(--mono);
+      font-size: 12px;
+      margin-bottom: 12px;
+    }
+
+    .var-table th, .var-table td {
+      text-align: left;
+      padding: 6px 8px;
+      border-bottom: 1px solid var(--border-soft);
+      vertical-align: top;
+    }
+
+    .var-table th {
+      color: var(--text-muted);
+      width: 82px;
+      font-weight: 600;
+    }
+
+    .var-changed {
+      background: rgba(251, 191, 36, 0.14);
+      border-radius: 4px;
+      padding: 1px 4px;
+      color: #fde68a;
+    }
+
+    .var-danger {
+      background: rgba(244, 63, 94, 0.25);
+      border-radius: 4px;
+      padding: 1px 6px;
+      color: #fecdd3;
+      font-weight: 700;
+    }
+
+    /* Invariants list */
+    .inv-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .inv-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 9px;
+      border-radius: 7px;
+      background: var(--surface-2);
+      border: 1px solid var(--border-soft);
+      font-size: 11.5px;
+    }
+
+    .inv-row.fail {
+      background: var(--red-bg);
+      border-color: rgba(244, 63, 94, 0.55);
+    }
+
+    .inv-name {
+      font-family: var(--mono);
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .inv-detail {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .inv-status {
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 1px 7px;
+      border-radius: 999px;
+      flex-shrink: 0;
+    }
+
+    .inv-status.pass {
+      background: var(--green-bg);
+      color: var(--green);
+    }
+
+    .inv-status.fail {
+      background: var(--red-strong);
+      color: #fff;
+    }
+
+    /* PlusCal Code Sync */
+    .code-box {
+      padding: 10px 12px;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      line-height: 1.65;
+      background: #0b1220;
+      overflow-x: auto;
+    }
+
+    .code-line {
+      padding: 1px 6px;
+      border-radius: 4px;
+      white-space: pre;
+      color: #cbd5e1;
+      border-left: 3px solid transparent;
+    }
+
+    .code-line.comment { color: #64748b; }
+    .code-line.hl {
+      background: rgba(56, 189, 248, 0.18);
+      border-left-color: var(--blue);
+      color: #fff;
+      font-weight: 600;
+    }
+    .code-line.hl-danger {
+      background: rgba(244, 63, 94, 0.22);
+      border-left-color: var(--red-strong);
+      color: #ffe4e6;
+      font-weight: 600;
+    }
+
+    /* Bottom Tabs: Trace & Insight */
+    .bottom-section {
+      padding: 0 24px 36px;
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 16px;
+    }
+
+    @media (max-width: 1020px) {
+      .bottom-section {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .trace-list {
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .trace-step {
+      background: var(--surface-2);
+      border: 1px solid var(--border-soft);
+      border-radius: 8px;
+      padding: 9px 11px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .trace-step:hover { border-color: var(--blue); }
+    .trace-step.active { border-color: var(--blue); background: rgba(56, 189, 248, 0.1); }
+    .trace-step.viol { border-color: var(--red-strong); background: rgba(244, 63, 94, 0.14); }
+
+    .trace-step-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+
+    .trace-step-body {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+
+    .insight-body {
+      padding: 14px 16px;
+      font-size: 13px;
+      color: #cbd5e1;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+    }
+
+    .insight-card {
+      background: var(--surface-2);
+      border-left: 3px solid var(--blue);
+      border-radius: 6px;
+      padding: 10px 12px;
+    }
+
+    .insight-card.warn { border-left-color: var(--red-strong); }
+    .insight-card.good { border-left-color: var(--green); }
+    .insight-card.purple { border-left-color: var(--purple); }
+
+    .insight-card h4 {
+      font-size: 12.5px;
+      color: var(--text);
+      margin-bottom: 4px;
+    }
+
+    .insight-card p {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    code {
+      font-family: var(--mono);
+      background: rgba(148, 163, 184, 0.15);
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-size: 0.92em;
+      color: #e2e8f0;
+    }
+
+    /* SVG styles */
+    .node-group { cursor: pointer; }
+    .node-rect { transition: stroke 0.2s, fill 0.2s, opacity 0.2s; }
+    .edge-path { transition: stroke 0.2s, stroke-width 0.2s, opacity 0.2s; }
+    .edge-label-bg { rx: 4; ry: 4; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="header-top">
+    <div class="title-group">
+      <h1>
+        TLA+ Phase 1：TLC 广度优先搜索（BFS）状态图可视化
+        <span class="badge-real">真实 TLC -workers 1 -dump dot 实测数据</span>
+      </h1>
+      <p>
+        对比 <code>OrderNaive</code>（非原子查扣分离）与 <code>OrderAtomic</code>（原子扣库存）在 <code>Users = {"u1","u2"}, InitStock = 1</code> 下的完整状态空间探索过程
+      </p>
+    </div>
+
+    <div class="mode-tabs" id="modeTabs">
+      <button class="mode-btn danger active" data-mode="naive_stop">
+        <span class="dot" style="background: var(--red-strong);"></span>
+        OrderNaive（TLC 默认：遇错即停）
+      </button>
+      <button class="mode-btn danger" data-mode="naive_full">
+        <span class="dot" style="background: var(--amber);"></span>
+        OrderNaive（-continue 完整状态图）
+      </button>
+      <button class="mode-btn safe" data-mode="atomic">
+        <span class="dot" style="background: var(--green);"></span>
+        OrderAtomic（原子修复版）
+      </button>
+    </div>
+  </div>
+
+  <div class="compare-strip">
+    <div class="compare-card">
+      <div>
+        <div class="sub">OrderNaive · 默认 TLC</div>
+        <strong>15 个不同状态 / 17 次生成</strong>
+      </div>
+      <span style="color: var(--red); font-family: var(--mono); font-weight: 700;">深度 5 💥 超卖</span>
+    </div>
+    <div class="compare-card">
+      <div>
+        <div class="sub">OrderNaive · -continue 全图</div>
+        <strong>20 个不同状态 / 30 次生成</strong>
+      </div>
+      <span style="color: var(--amber); font-family: var(--mono); font-weight: 700;">深度 7 · 4 个超卖态</span>
+    </div>
+    <div class="compare-card">
+      <div>
+        <div class="sub">OrderAtomic · 合并 1 个 Label</div>
+        <strong>9 个不同状态 / 13 次生成</strong>
+      </div>
+      <span style="color: var(--green); font-family: var(--mono); font-weight: 700;">深度 4 ✅ 0 违例</span>
+    </div>
+    <div class="compare-card">
+      <div>
+        <div class="sub">核心状态缩减原因</div>
+        <strong>消除陷阱态 [Deduct, Deduct]</strong>
+      </div>
+      <span style="color: var(--blue); font-family: var(--mono); font-weight: 700;">状态数 -55%</span>
+    </div>
+  </div>
+</header>
+
+<div class="controls-bar">
+  <div class="ctrl-group">
+    <button class="ctrl" id="btnReset" title="回到初始状态 Init">⏮ 重置</button>
+    <button class="ctrl" id="btnPrev" title="上一步 (←)">◀ 上一步</button>
+    <button class="ctrl primary" id="btnPlay" title="自动播放 / 暂停 (Space)">▶ 自动演示 BFS</button>
+    <button class="ctrl" id="btnNext" title="下一步 (→)">下一步 ▶</button>
+    <button class="ctrl" id="btnEnd" title="跳到探索终点">⏭ 跳到最终结果</button>
+  </div>
+
+  <div class="scrubber-wrap">
+    <input type="range" id="stepSlider" min="0" max="16" value="0" />
+    <span class="step-counter" id="stepCounter">Step 0 / 16</span>
+  </div>
+
+  <div class="ctrl-group">
+    <select class="speed-select" id="speedSelect" title="自动播放速度">
+      <option value="1400">慢速 (1.4s)</option>
+      <option value="850" selected>标准 (0.85s)</option>
+      <option value="400">快速 (0.4s)</option>
+    </select>
+    <label class="toggle-label">
+      <input type="checkbox" id="chkSkeleton" checked />
+      显示未探索骨架
+    </label>
+    <button class="ctrl trace-btn" id="btnTrace">🎯 高亮最短反例路径</button>
+  </div>
+</div>
+
+<div class="workspace">
+  <!-- LEFT: Graph Canvas -->
+  <div class="panel">
+    <div class="panel-header">
+      <div class="panel-title">
+        <span>🌐 TLC 状态空间图（按 BFS 深度分层）</span>
+      </div>
+      <span style="font-size: 11.5px; color: var(--text-muted);" id="graphHint">
+        点击任意状态节点查看详情与变量 Diff · 键盘 ← / → 逐步推进 · 空格播放/暂停
+      </span>
+    </div>
+
+    <div class="narration" id="narrationBox">
+      <span class="narration-icon">🚀</span>
+      <span id="narrationText">加载中...</span>
+    </div>
+
+    <div class="graph-stage" id="graphStage">
+      <svg id="graphSvg"></svg>
+    </div>
+
+    <div class="legend">
+      <span class="legend-item"><span class="legend-swatch" style="background: rgba(56,189,248,0.28); border: 2px solid var(--blue);"></span>当前正在展开（出队）</span>
+      <span class="legend-item"><span class="legend-swatch" style="background: rgba(251,191,36,0.22); border: 2px solid var(--amber);"></span>在 BFS 队列中等待展开</span>
+      <span class="legend-item"><span class="legend-swatch" style="background: #1e293b; border: 2px solid #475569;"></span>已展开（安全）</span>
+      <span class="legend-item"><span class="legend-swatch" style="background: rgba(52,211,153,0.18); border: 2px solid var(--green);"></span>合法终态 (Done/Done)</span>
+      <span class="legend-item"><span class="legend-swatch" style="background: rgba(244,63,94,0.28); border: 2px solid var(--red-strong);"></span>不变量违例 (stock = -1)</span>
+      <span class="legend-item"><span style="display:inline-block;width:20px;border-top:2px dashed var(--purple);"></span>指纹去重命中（已访问状态）</span>
+      <span class="legend-item"><span style="display:inline-block;width:20px;border-top:3px solid var(--red-strong);"></span>TLC 最短反例路径</span>
+    </div>
+  </div>
+
+  <!-- RIGHT: Sidebar -->
+  <div class="sidebar">
+    <!-- Live TLC Telemetry & BFS Queue -->
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title">⚙️ TLC 实时引擎状态（FIFO 队列 + 指纹去重）</div>
+        <span style="font-family: var(--mono); font-size: 11px; color: var(--text-muted);" id="depthBadge">Depth: 1</span>
+      </div>
+      <div class="metrics-grid">
+        <div class="metric-box">
+          <div class="metric-val" id="mGenerated">1</div>
+          <div class="metric-lbl">已生成状态</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-val" id="mDistinct" style="color: var(--blue);">1</div>
+          <div class="metric-lbl">去重后状态</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-val" id="mQueue" style="color: var(--amber);">1</div>
+          <div class="metric-lbl">队列剩余</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-val" id="mDedup" style="color: var(--purple);">0</div>
+          <div class="metric-lbl">去重命中</div>
+        </div>
+      </div>
+
+      <div class="queue-section">
+        <div class="sub-label">
+          <span>BFS 待展开队列（队头在左 → 队尾在右）</span>
+          <span style="font-family: var(--mono); color: var(--blue);" id="expandingTag">当前展开：-</span>
+        </div>
+        <div class="chip-row" id="queueChips"></div>
+      </div>
+    </div>
+
+    <!-- State Inspector & Invariants -->
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title">🔍 状态检查器 &amp; 5 条不变量实时求值</div>
+        <span style="font-family: var(--mono); font-size: 11.5px; color: var(--blue);" id="inspectedId">N0</span>
+      </div>
+      <div class="inspector-body">
+        <div class="fp-line">
+          <span id="inspectedAction">来源：Initial predicate (Init)</span>
+          <span id="inspectedFp">FP: -</span>
+        </div>
+        <table class="var-table">
+          <tbody>
+            <tr><th>pc</th><td id="vPc"></td></tr>
+            <tr><th>stock</th><td id="vStock"></td></tr>
+            <tr><th>orders</th><td id="vOrders"></td></tr>
+            <tr><th>rewards</th><td id="vRewards"></td></tr>
+          </tbody>
+        </table>
+
+        <div class="sub-label" style="margin-bottom: 7px;">
+          <span>INVARIANTS 检查结果</span>
+          <span id="invSummary" style="font-family: var(--mono);"></span>
+        </div>
+        <div class="inv-list" id="invList"></div>
+      </div>
+    </div>
+
+    <!-- PlusCal Code Sync -->
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title">📝 PlusCal 源码同步高亮（Label = 原子边界）</div>
+        <span style="font-family: var(--mono); font-size: 11px; color: var(--text-muted);" id="activeLabelTag">Init</span>
+      </div>
+      <div class="code-box" id="codeBox"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Bottom: Real Trace & Learning Insights -->
+<div class="bottom-section">
+  <div class="panel">
+    <div class="panel-header">
+      <div class="panel-title" id="tracePanelTitle">🚨 TLC 实际输出的最短反例路径（Error Trace）</div>
+      <span style="font-size: 11.5px; color: var(--text-muted);">点击任意一步在上方状态图中定位</span>
+    </div>
+    <div class="trace-list" id="traceList"></div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-header">
+      <div class="panel-title">💡 从这次 BFS 可视化中看懂的 4 个核心原理</div>
+    </div>
+    <div class="insight-body">
+      <div class="insight-card">
+        <h4>1. 为什么 TLC 用 BFS（广度优先）而不是 DFS？</h4>
+        <p>BFS 按状态深度逐层探索（Depth 1 → 2 → 3 → 4 → 5），因此 <strong>第一次撞到不变量违例时，回溯出来的必然是最短反例路径</strong>！你可以看到 <code>OrderNaive</code> 在 Depth 5 抓到 5 步反例，而不会先钻进 Depth 7 的深分支。</p>
+      </div>
+      <div class="insight-card purple">
+        <h4>2. 紫色虚线（指纹去重）如何避免状态爆炸？</h4>
+        <p>TLC 为每个状态计算 64 位指纹（FP）。例如 <code>u1先查→u2再查</code> 和 <code>u2先查→u1再查</code> 到达完全相同的陷阱态 <code>N4</code>，第二次到达直接命中指纹集不再入队——这正是 <code>OrderAtomic</code> 产生 13 次状态转移却只有 9 个不同状态的原因。</p>
+      </div>
+      <div class="insight-card warn">
+        <h4>3. 惊人细节：超卖时 <code>StockConservation</code> 竟然还是 TRUE！</h4>
+        <p>点击超卖节点 <code>N14</code>（<code>stock = -1</code>，两笔订单 <code>CREATED</code>）：计算 <code>stock + |ActiveOrders| = -1 + 2 = 1 = InitStock</code>，守恒公式居然成立！这就是为什么必须同时写 <code>NoOversell (stock &gt;= 0)</code> 和 <code>StockConservation</code> 两条不变量互补。</p>
+      </div>
+      <div class="insight-card good">
+        <h4>4. 为什么 <code>OrderAtomic</code> 合并 1 个 Label 状态数直接减半？</h4>
+        <p>拆开 <code>CheckStock</code> 和 <code>DeductAndOrder</code> 制造了“已查未扣”的中间窗口，导致 <code>u1</code> 和 <code>u2</code> 都能停在陷阱态 <code>N4 ([DeductAndOrder, DeductAndOrder])</code>。合并为 <code>ReserveStock</code> 后，谁先执行谁立刻把 <code>stock</code> 减为 0，另一人直接走 <code>else → REJECTED</code>，整棵超卖子树彻底消失！</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ============================================================================
+// 100% Authentic State Graph Data Dumped Locally From:
+//   tlc2.TLC -workers 1 -dump dot,actionlabels
+//   Specs: specs/01_naive/OrderNaive.tla & specs/01_naive/OrderAtomic.tla
+// ============================================================================
+
+const NAIVE_NODES = [
+  { id: "N0",  fp: "3567125982522828951",  depth: 1, col: 0, pc: { u1: "CheckStock", u2: "CheckStock" },         stock: 1,  orders: { u1: "NONE", u2: "NONE" },           rewards: { u1: 0, u2: 0 } },
+  { id: "N1",  fp: "-5256621463596668241", depth: 2, col: 0, pc: { u1: "DeductAndOrder", u2: "CheckStock" },     stock: 1,  orders: { u1: "NONE", u2: "NONE" },           rewards: { u1: 0, u2: 0 } },
+  { id: "N2",  fp: "4588168878792465384",  depth: 2, col: 1, pc: { u1: "CheckStock", u2: "DeductAndOrder" },     stock: 1,  orders: { u1: "NONE", u2: "NONE" },           rewards: { u1: 0, u2: 0 } },
+  { id: "N3",  fp: "5569517612524157279",  depth: 3, col: 0, pc: { u1: "GrantReward", u2: "CheckStock" },        stock: 0,  orders: { u1: "CREATED", u2: "NONE" },        rewards: { u1: 0, u2: 0 } },
+  { id: "N4",  fp: "7225458549974268871",  depth: 3, col: 1, pc: { u1: "DeductAndOrder", u2: "DeductAndOrder" }, stock: 1,  orders: { u1: "NONE", u2: "NONE" },           rewards: { u1: 0, u2: 0 }, trap: true },
+  { id: "N5",  fp: "-889104015731764771",  depth: 3, col: 2, pc: { u1: "CheckStock", u2: "GrantReward" },        stock: 0,  orders: { u1: "NONE", u2: "CREATED" },        rewards: { u1: 0, u2: 0 } },
+  { id: "N6",  fp: "-5638904413217353123", depth: 4, col: 0, pc: { u1: "Done", u2: "CheckStock" },               stock: 0,  orders: { u1: "COMPLETED", u2: "NONE" },      rewards: { u1: 1, u2: 0 } },
+  { id: "N7",  fp: "2899258089463983431",  depth: 4, col: 1, pc: { u1: "GrantReward", u2: "Done" },              stock: 0,  orders: { u1: "CREATED", u2: "REJECTED" },    rewards: { u1: 0, u2: 0 } },
+  { id: "N8",  fp: "2471362484428756629",  depth: 4, col: 2, pc: { u1: "GrantReward", u2: "DeductAndOrder" },    stock: 0,  orders: { u1: "CREATED", u2: "NONE" },        rewards: { u1: 0, u2: 0 } },
+  { id: "N9",  fp: "-6322830030069796366", depth: 4, col: 3, pc: { u1: "DeductAndOrder", u2: "GrantReward" },    stock: 0,  orders: { u1: "NONE", u2: "CREATED" },        rewards: { u1: 0, u2: 0 } },
+  { id: "N10", fp: "-8331419968130907750", depth: 4, col: 4, pc: { u1: "Done", u2: "GrantReward" },              stock: 0,  orders: { u1: "REJECTED", u2: "CREATED" },    rewards: { u1: 0, u2: 0 } },
+  { id: "N11", fp: "7400287367424837769",  depth: 4, col: 5, pc: { u1: "CheckStock", u2: "Done" },               stock: 0,  orders: { u1: "NONE", u2: "COMPLETED" },      rewards: { u1: 0, u2: 1 } },
+  { id: "N12", fp: "-7040365281363372622", depth: 5, col: 0, pc: { u1: "Done", u2: "Done" },                     stock: 0,  orders: { u1: "COMPLETED", u2: "REJECTED" },  rewards: { u1: 1, u2: 0 }, terminal: true },
+  { id: "N13", fp: "2318735394999378596",  depth: 5, col: 1, pc: { u1: "Done", u2: "DeductAndOrder" },           stock: 0,  orders: { u1: "COMPLETED", u2: "NONE" },      rewards: { u1: 1, u2: 0 } },
+  { id: "N14", fp: "-4791725897194728651", depth: 5, col: 2, pc: { u1: "GrantReward", u2: "GrantReward" },       stock: -1, orders: { u1: "CREATED", u2: "CREATED" },     rewards: { u1: 0, u2: 0 } },
+  { id: "N15", fp: "8535968825206382528",  depth: 5, col: 3, pc: { u1: "DeductAndOrder", u2: "Done" },           stock: 0,  orders: { u1: "NONE", u2: "COMPLETED" },      rewards: { u1: 0, u2: 1 } },
+  { id: "N16", fp: "-1454256836982670635", depth: 5, col: 4, pc: { u1: "Done", u2: "Done" },                     stock: 0,  orders: { u1: "REJECTED", u2: "COMPLETED" },  rewards: { u1: 0, u2: 1 }, terminal: true },
+  { id: "N17", fp: "-6201281628394206592", depth: 6, col: 0, pc: { u1: "Done", u2: "GrantReward" },              stock: -1, orders: { u1: "COMPLETED", u2: "CREATED" },   rewards: { u1: 1, u2: 0 } },
+  { id: "N18", fp: "-4189688459342382773", depth: 6, col: 1, pc: { u1: "GrantReward", u2: "Done" },              stock: -1, orders: { u1: "CREATED", u2: "COMPLETED" },   rewards: { u1: 0, u2: 1 } },
+  { id: "N19", fp: "-5282782426044679255", depth: 7, col: 0, pc: { u1: "Done", u2: "Done" },                     stock: -1, orders: { u1: "COMPLETED", u2: "COMPLETED" }, rewards: { u1: 1, u2: 1 }, terminal: true }
+];
+
+// Exact BFS transition order from TLC -workers 1
+const NAIVE_EDGES = [
+  { from: "N0",  to: "N1",  action: 'CheckStock("u1")',     label: "CheckStock" },
+  { from: "N0",  to: "N2",  action: 'CheckStock("u2")',     label: "CheckStock" },
+  { from: "N1",  to: "N3",  action: 'DeductAndOrder("u1")', label: "DeductAndOrder" },
+  { from: "N1",  to: "N4",  action: 'CheckStock("u2")',     label: "CheckStock" },
+  { from: "N2",  to: "N4",  action: 'CheckStock("u1")',     label: "CheckStock" },
+  { from: "N2",  to: "N5",  action: 'DeductAndOrder("u2")', label: "DeductAndOrder" },
+  { from: "N3",  to: "N6",  action: 'GrantReward("u1")',    label: "GrantReward" },
+  { from: "N3",  to: "N7",  action: 'CheckStock("u2")',     label: "CheckStock" },
+  { from: "N4",  to: "N8",  action: 'DeductAndOrder("u1")', label: "DeductAndOrder" },
+  { from: "N4",  to: "N9",  action: 'DeductAndOrder("u2")', label: "DeductAndOrder" },
+  { from: "N5",  to: "N10", action: 'CheckStock("u1")',     label: "CheckStock" },
+  { from: "N5",  to: "N11", action: 'GrantReward("u2")',    label: "GrantReward" },
+  { from: "N6",  to: "N12", action: 'CheckStock("u2")',     label: "CheckStock" },
+  { from: "N7",  to: "N12", action: 'GrantReward("u1")',    label: "GrantReward" },
+  { from: "N8",  to: "N13", action: 'GrantReward("u1")',    label: "GrantReward" },
+  { from: "N8",  to: "N14", action: 'DeductAndOrder("u2")', label: "DeductAndOrder" },
+  // --- TLC default stops RIGHT HERE (17 generated, 15 distinct, 5 left on queue) ---
+  { from: "N9",  to: "N14", action: 'DeductAndOrder("u1")', label: "DeductAndOrder" },
+  { from: "N9",  to: "N15", action: 'GrantReward("u2")',    label: "GrantReward" },
+  { from: "N10", to: "N16", action: 'GrantReward("u2")',    label: "GrantReward" },
+  { from: "N11", to: "N16", action: 'CheckStock("u1")',     label: "CheckStock" },
+  { from: "N12", to: "N12", action: 'Terminating',          label: "Terminating", selfLoop: true },
+  { from: "N13", to: "N17", action: 'DeductAndOrder("u2")', label: "DeductAndOrder" },
+  { from: "N14", to: "N17", action: 'GrantReward("u1")',    label: "GrantReward" },
+  { from: "N14", to: "N18", action: 'GrantReward("u2")',    label: "GrantReward" },
+  { from: "N15", to: "N18", action: 'DeductAndOrder("u1")', label: "DeductAndOrder" },
+  { from: "N16", to: "N16", action: 'Terminating',          label: "Terminating", selfLoop: true },
+  { from: "N17", to: "N19", action: 'GrantReward("u2")',    label: "GrantReward" },
+  { from: "N18", to: "N19", action: 'GrantReward("u1")',    label: "GrantReward" },
+  { from: "N19", to: "N19", action: 'Terminating',          label: "Terminating", selfLoop: true }
+];
+
+const ATOMIC_NODES = [
+  { id: "A0", fp: "7425976480860549464",  depth: 1, col: 0, pc: { u1: "ReserveStock", u2: "ReserveStock" }, stock: 1, orders: { u1: "NONE", u2: "NONE" },          rewards: { u1: 0, u2: 0 } },
+  { id: "A1", fp: "-12127310824201603",   depth: 2, col: 0, pc: { u1: "GrantReward", u2: "ReserveStock" },  stock: 0, orders: { u1: "CREATED", u2: "NONE" },       rewards: { u1: 0, u2: 0 } },
+  { id: "A2", fp: "3145828596202360886",  depth: 2, col: 1, pc: { u1: "ReserveStock", u2: "GrantReward" },  stock: 0, orders: { u1: "NONE", u2: "CREATED" },       rewards: { u1: 0, u2: 0 } },
+  { id: "A3", fp: "-2089556735810944975", depth: 3, col: 0, pc: { u1: "Done", u2: "ReserveStock" },         stock: 0, orders: { u1: "COMPLETED", u2: "NONE" },     rewards: { u1: 1, u2: 0 } },
+  { id: "A4", fp: "-578096151364228704",  depth: 3, col: 1, pc: { u1: "GrantReward", u2: "Done" },          stock: 0, orders: { u1: "CREATED", u2: "REJECTED" },   rewards: { u1: 0, u2: 0 } },
+  { id: "A5", fp: "-1631862898203897617", depth: 3, col: 2, pc: { u1: "Done", u2: "GrantReward" },          stock: 0, orders: { u1: "REJECTED", u2: "CREATED" },   rewards: { u1: 0, u2: 0 } },
+  { id: "A6", fp: "-7144095904318483262", depth: 3, col: 3, pc: { u1: "ReserveStock", u2: "Done" },         stock: 0, orders: { u1: "NONE", u2: "COMPLETED" },     rewards: { u1: 0, u2: 1 } },
+  { id: "A7", fp: "-1545876841479870185", depth: 4, col: 0, pc: { u1: "Done", u2: "Done" },                 stock: 0, orders: { u1: "COMPLETED", u2: "REJECTED" }, rewards: { u1: 1, u2: 0 }, terminal: true },
+  { id: "A8", fp: "7127457466698154313",  depth: 4, col: 1, pc: { u1: "Done", u2: "Done" },                 stock: 0, orders: { u1: "REJECTED", u2: "COMPLETED" }, rewards: { u1: 0, u2: 1 }, terminal: true }
+];
+
+const ATOMIC_EDGES = [
+  { from: "A0", to: "A1", action: 'ReserveStock("u1")', label: "ReserveStock" },
+  { from: "A0", to: "A2", action: 'ReserveStock("u2")', label: "ReserveStock" },
+  { from: "A1", to: "A3", action: 'GrantReward("u1")',  label: "GrantReward" },
+  { from: "A1", to: "A4", action: 'ReserveStock("u2")', label: "ReserveStock" },
+  { from: "A2", to: "A5", action: 'ReserveStock("u1")', label: "ReserveStock" },
+  { from: "A2", to: "A6", action: 'GrantReward("u2")',  label: "GrantReward" },
+  { from: "A3", to: "A7", action: 'ReserveStock("u2")', label: "ReserveStock" },
+  { from: "A4", to: "A7", action: 'GrantReward("u1")',  label: "GrantReward" },
+  { from: "A5", to: "A8", action: 'GrantReward("u2")',  label: "GrantReward" },
+  { from: "A6", to: "A8", action: 'ReserveStock("u1")', label: "ReserveStock" },
+  { from: "A7", to: "A7", action: 'Terminating',        label: "Terminating", selfLoop: true },
+  { from: "A8", to: "A8", action: 'Terminating',        label: "Terminating", selfLoop: true }
+];
+
+const PLUSCAL_CODE = {
+  naive: [
+    { text: "process user \\in Users", label: null },
+    { text: "begin", label: null },
+    { text: "  CheckStock:                 \\* Label 1: 仅读取库存", label: "CheckStock" },
+    { text: "    if stock > 0 then", label: "CheckStock" },
+    { text: "  DeductAndOrder:             \\* Label 2: 独立原子步(可被插队!)", label: "DeductAndOrder", danger: true },
+    { text: "      stock := stock - 1;", label: "DeductAndOrder", danger: true },
+    { text: "      orders[self] := \"CREATED\";", label: "DeductAndOrder", danger: true },
+    { text: "  GrantReward:                \\* Label 3: 发奖完成", label: "GrantReward" },
+    { text: "      rewards[self] := rewards[self] + 1;", label: "GrantReward" },
+    { text: "      orders[self] := \"COMPLETED\";", label: "GrantReward" },
+    { text: "    else", label: "CheckStock" },
+    { text: "      orders[self] := \"REJECTED\";", label: "CheckStock" },
+    { text: "    end if;", label: null },
+    { text: "end process;", label: null }
+  ],
+  atomic: [
+    { text: "process user \\in Users", label: null },
+    { text: "begin", label: null },
+    { text: "  ReserveStock:               \\* 合并为一个原子 Label (本地DB事务)", label: "ReserveStock" },
+    { text: "    if stock > 0 then", label: "ReserveStock" },
+    { text: "      stock := stock - 1;", label: "ReserveStock" },
+    { text: "      orders[self] := \"CREATED\";", label: "ReserveStock" },
+    { text: "  GrantReward:                \\* Label 2: 发奖完成", label: "GrantReward" },
+    { text: "      rewards[self] := rewards[self] + 1;", label: "GrantReward" },
+    { text: "      orders[self] := \"COMPLETED\";", label: "GrantReward" },
+    { text: "    else", label: "ReserveStock" },
+    { text: "      orders[self] := \"REJECTED\";", label: "ReserveStock" },
+    { text: "    end if;", label: null },
+    { text: "end process;", label: null }
+  ]
+};
+
+// Shortest counterexample path in OrderNaive
+const NAIVE_ERROR_TRACE = [
+  { nodeId: "N0",  action: "Initial predicate (Init)" },
+  { nodeId: "N1",  action: 'CheckStock("u1")' },
+  { nodeId: "N4",  action: 'CheckStock("u2")' },
+  { nodeId: "N8",  action: 'DeductAndOrder("u1")' },
+  { nodeId: "N14", action: 'DeductAndOrder("u2")' }
+];
+
+// Example happy path in OrderAtomic
+const ATOMIC_SAMPLE_TRACE = [
+  { nodeId: "A0", action: "Initial predicate (Init)" },
+  { nodeId: "A1", action: 'ReserveStock("u1") — u1 原子扣库存成功' },
+  { nodeId: "A4", action: 'ReserveStock("u2") — u2 看到 stock=0，直接 REJECTED' },
+  { nodeId: "A7", action: 'GrantReward("u1") — u1 发奖完成，系统收敛到终态' }
+];
+
+// ============================================================================
+// Invariant Evaluator (mirrors the exact TLA+ definitions)
+// ============================================================================
+function evaluateInvariants(node) {
+  const validOrders = ["NONE", "CREATED", "COMPLETED", "REJECTED"];
+  const typeOK =
+    Number.isInteger(node.stock) &&
+    validOrders.includes(node.orders.u1) &&
+    validOrders.includes(node.orders.u2) &&
+    node.rewards.u1 >= 0 &&
+    node.rewards.u2 >= 0;
+
+  const noOversell = node.stock >= 0;
+  const noDup = node.rewards.u1 <= 1 && node.rewards.u2 <= 1;
+
+  const activeCount =
+    (["CREATED", "COMPLETED"].includes(node.orders.u1) ? 1 : 0) +
+    (["CREATED", "COMPLETED"].includes(node.orders.u2) ? 1 : 0);
+  const stockCons = node.stock + activeCount === 1;
+
+  const compReward =
+    (node.orders.u1 !== "COMPLETED" || node.rewards.u1 === 1) &&
+    (node.orders.u2 !== "COMPLETED" || node.rewards.u2 === 1);
+
+  return [
+    { name: "TypeOK", pass: typeOK, detail: "stock∈Int, orders/rewards 合法" },
+    { name: "NoOversell", pass: noOversell, detail: `stock = ${node.stock} >= 0` },
+    { name: "NoDuplicateReward", pass: noDup, detail: `u1:${node.rewards.u1}<=1, u2:${node.rewards.u2}<=1` },
+    { name: "StockConservation", pass: stockCons, detail: `${node.stock} + ${activeCount} = ${node.stock + activeCount} (= 1)` },
+    { name: "CompletedMeansRewarded", pass: compReward, detail: "COMPLETED => reward = 1" }
+  ];
+}
+
+// ============================================================================
+// Build Deterministic Step-by-Step BFS Replay Timeline
+// ============================================================================
+function buildBfsTimeline(mode) {
+  const isAtomic = mode === "atomic";
+  const stopOnError = mode === "naive_stop";
+
+  const rawNodes = isAtomic ? ATOMIC_NODES : NAIVE_NODES;
+  const rawEdges = isAtomic ? ATOMIC_EDGES : NAIVE_EDGES;
+
+  const nodeMap = {};
+  rawNodes.forEach(n => { nodeMap[n.id] = n; });
+
+  // Group outgoing edges by source node in exact TLC order
+  const outgoing = {};
+  rawNodes.forEach(n => { outgoing[n.id] = []; });
+  rawEdges.forEach((e, idx) => {
+    outgoing[e.from].push({ ...e, idx });
+  });
+
+  const initId = rawNodes[0].id;
+  const visited = new Set([initId]);
+  const explored = new Set();
+  const queue = [initId];
+  const parentEdge = {}; // nodeId -> { from, action, label }
+
+  let generated = 1;
+  let dedupHits = 0;
+  let violations = [];
+  const activeEdges = [];
+
+  const steps = [];
+
+  // Step 0: Initial state
+  steps.push({
+    stepIndex: 0,
+    type: "init",
+    currentFrom: null,
+    currentTo: initId,
+    currentEdgeIdx: null,
+    action: "Initial predicate (Init)",
+    label: null,
+    isDedup: false,
+    isViolation: false,
+    visited: new Set(visited),
+    explored: new Set(explored),
+    queue: [...queue],
+    activeEdges: [...activeEdges],
+    generated,
+    distinct: visited.size,
+    dedupHits,
+    violations: [...violations],
+    depth: 1,
+    narration: `TLC 计算初始状态 Init：生成 ${initId}（stock = 1，u1/u2 均处于初始 Label），检查 5 条不变量通过，将 ${initId} 加入 BFS 队列和指纹集。`
+  });
+
+  let stopped = false;
+
+  while (queue.length > 0 && !stopped) {
+    const u = queue.shift();
+    const edges = outgoing[u] || [];
+
+    for (let i = 0; i < edges.length; i++) {
+      const e = edges[i];
+      const v = e.to;
+      const targetNode = nodeMap[v];
+      generated += 1;
+
+      const alreadySeen = visited.has(v);
+      let isViol = false;
+
+      if (alreadySeen) {
+        dedupHits += 1;
+      } else {
+        visited.add(v);
+        parentEdge[v] = { from: u, action: e.action, label: e.label };
+        const invs = evaluateInvariants(targetNode);
+        isViol = invs.some(x => !x.pass);
+        if (isViol) {
+          violations.push(v);
+        }
+        if (!(isViol && stopOnError)) {
+          queue.push(v);
+        }
+      }
+
+      activeEdges.push({ ...e, isDedup: alreadySeen });
+
+      // Mark u explored after its last outgoing edge (or right when stopping on error)
+      const isLastEdgeOfU = i === edges.length - 1;
+      if (isLastEdgeOfU && !(isViol && stopOnError)) {
+        explored.add(u);
+      }
+
+      const maxDepth = Math.max(...Array.from(visited).map(id => nodeMap[id].depth));
+
+      let narration = "";
+      let stepType = "normal";
+
+      if (e.selfLoop) {
+        stepType = "dedup";
+        narration = `队列弹出终态 ${u}，执行 Terminating（所有进程均已 Done，变量 UNCHANGED），产生自环回到 ${v}；指纹已存在（去重命中），防止 TLC 报假死锁。`;
+      } else if (alreadySeen) {
+        stepType = "dedup";
+        narration = `展开 ${u} → 执行 ${e.action}，生成状态 ${v}。查指纹表发现 ${v} 已被访问过（去重命中 #${dedupHits}），无需重复入队！`;
+      } else if (isViol) {
+        stepType = "error";
+        if (stopOnError) {
+          narration = `💥 展开 ${u} → 执行 ${e.action}，生成新状态 ${v}（stock = -1）！不变量 NoOversell 违例！TLC 立即停止搜索（队列中还剩 ${queue.length} 个未展开状态），并沿父指针回溯出最短 5 步反例！`;
+        } else {
+          narration = `💥 展开 ${u} → 执行 ${e.action}，生成超卖状态 ${v}（stock = -1）！由于开启了 -continue，TLC 记录本次违例（第 ${violations.length} 个超卖态）并继续 BFS。`;
+        }
+      } else if (targetNode.trap) {
+        narration = `⚠️ 展开 ${u} → 执行 ${e.action}，发现危险陷阱态 ${v}（u1 和 u2 都通过了 stock > 0 检查，同时停在 DeductAndOrder！），此刻尚未违例，入队等待下一层展开。`;
+      } else if (targetNode.terminal) {
+        stepType = "success";
+        narration = `✅ 展开 ${u} → 执行 ${e.action}，到达合法终态 ${v}（订单 ${targetNode.orders.u1}/${targetNode.orders.u2}，库存=0，发奖总数=1），全部不变量通过并入队。`;
+      } else {
+        narration = `展开 ${u} → 执行 ${e.action}，生成新状态 ${v}（stock = ${targetNode.stock}），5 条不变量全部通过，加入 BFS 队列尾部。`;
+      }
+
+      steps.push({
+        stepIndex: steps.length,
+        type: stepType,
+        currentFrom: u,
+        currentTo: v,
+        currentEdgeIdx: e.idx,
+        action: e.action,
+        label: e.label,
+        isDedup: alreadySeen,
+        isViolation: isViol,
+        visited: new Set(visited),
+        explored: new Set(explored),
+        queue: [...queue],
+        activeEdges: [...activeEdges],
+        generated,
+        distinct: visited.size,
+        dedupHits,
+        violations: [...violations],
+        depth: maxDepth,
+        narration
+      });
+
+      if (isViol && stopOnError) {
+        stopped = true;
+        break;
+      }
+    }
+  }
+
+  // Add a clean completion summary step for non-stopped runs
+  if (!stopped) {
+    const finalMsg = isAtomic
+      ? `🎉 BFS 队列清空！TLC 穷举完成全部 ${visited.size} 个不同状态（共生成 ${generated} 次转移，深度 4），5 条不变量 0 违例，证明 OrderAtomic 绝不超卖！`
+      : `🔎 (-continue) 完整状态空间遍历结束：共探索 ${visited.size} 个不同状态（${generated} 次转移，深度 7），共发现 ${violations.length} 个超卖违例态（含 N19：两人竟然都发奖成功！）。`;
+    steps.push({
+      ...steps[steps.length - 1],
+      stepIndex: steps.length,
+      type: isAtomic ? "success" : "error",
+      currentFrom: null,
+      currentEdgeIdx: null,
+      narration: finalMsg
+    });
+  }
+
+  // Filter visible nodes/edges for naive_stop skeleton? Keep all naive nodes in naive_full,
+  // and in naive_stop show the 15 discovered nodes so graph is crisp & matches naive_stop.dot!
+  const displayNodes = stopOnError
+    ? rawNodes.filter(n => visited.has(n.id))
+    : rawNodes;
+  const displayNodeIds = new Set(displayNodes.map(n => n.id));
+  const displayEdges = stopOnError
+    ? rawEdges.filter((e, idx) => idx < 16) // exact 16 transitions before stopping
+    : rawEdges;
+
+  return {
+    mode,
+    isAtomic,
+    stopOnError,
+    nodes: displayNodes,
+    nodeMap,
+    edges: displayEdges,
+    steps,
+    parentEdge,
+    trace: isAtomic ? ATOMIC_SAMPLE_TRACE : NAIVE_ERROR_TRACE
+  };
+}
+
+// ============================================================================
+// Layout Engine (Layered DAG by BFS Depth)
+// ============================================================================
+function computeLayout(nodes) {
+  const byDepth = {};
+  nodes.forEach(n => {
+    if (!byDepth[n.depth]) byDepth[n.depth] = [];
+    byDepth[n.depth].push(n);
+  });
+
+  const depths = Object.keys(byDepth).map(Number).sort((a, b) => a - b);
+  const maxCols = Math.max(...depths.map(d => byDepth[d].length));
+
+  const nodeW = 148;
+  const nodeH = 66;
+  const gapX = 32;
+  const gapY = 74;
+  const padLeft = 92;
+  const padRight = 56;
+  const padTop = 32;
+  const padBottom = 46;
+
+  const contentW = Math.max(760, maxCols * (nodeW + gapX) - gapX);
+  const svgW = padLeft + contentW + padRight;
+  const svgH = padTop + depths.length * (nodeH + gapY) - gapY + padBottom;
+
+  const pos = {};
+  const levelY = {};
+
+  depths.forEach((d, rIdx) => {
+    const row = byDepth[d];
+    const y = padTop + rIdx * (nodeH + gapY);
+    levelY[d] = y;
+    const rowW = row.length * nodeW + (row.length - 1) * gapX;
+    const startX = padLeft + (contentW - rowW) / 2;
+    row.forEach((n, cIdx) => {
+      pos[n.id] = {
+        x: startX + cIdx * (nodeW + gapX),
+        y,
+        cx: startX + cIdx * (nodeW + gapX) + nodeW / 2,
+        cy: y + nodeH / 2,
+        w: nodeW,
+        h: nodeH
+      };
+    });
+  });
+
+  return { pos, levelY, depths, svgW, svgH, nodeW, nodeH, padLeft };
+}
+
+// ============================================================================
+// App State & Rendering
+// ============================================================================
+const MODELS = {
+  naive_stop: buildBfsTimeline("naive_stop"),
+  naive_full: buildBfsTimeline("naive_full"),
+  atomic:     buildBfsTimeline("atomic")
+};
+
+let currentMode = "naive_stop";
+let currentStepIdx = 0;
+let selectedNodeId = null;
+let highlightTrace = false;
+let showSkeleton = true;
+let playTimer = null;
+
+// DOM refs
+const modeTabs = document.getElementById("modeTabs");
+const btnReset = document.getElementById("btnReset");
+const btnPrev = document.getElementById("btnPrev");
+const btnPlay = document.getElementById("btnPlay");
+const btnNext = document.getElementById("btnNext");
+const btnEnd = document.getElementById("btnEnd");
+const btnTrace = document.getElementById("btnTrace");
+const stepSlider = document.getElementById("stepSlider");
+const stepCounter = document.getElementById("stepCounter");
+const speedSelect = document.getElementById("speedSelect");
+const chkSkeleton = document.getElementById("chkSkeleton");
+
+const graphSvg = document.getElementById("graphSvg");
+const narrationBox = document.getElementById("narrationBox");
+const narrationText = document.getElementById("narrationText");
+
+const mGenerated = document.getElementById("mGenerated");
+const mDistinct = document.getElementById("mDistinct");
+const mQueue = document.getElementById("mQueue");
+const mDedup = document.getElementById("mDedup");
+const depthBadge = document.getElementById("depthBadge");
+const expandingTag = document.getElementById("expandingTag");
+const queueChips = document.getElementById("queueChips");
+
+const inspectedId = document.getElementById("inspectedId");
+const inspectedAction = document.getElementById("inspectedAction");
+const inspectedFp = document.getElementById("inspectedFp");
+const vPc = document.getElementById("vPc");
+const vStock = document.getElementById("vStock");
+const vOrders = document.getElementById("vOrders");
+const vRewards = document.getElementById("vRewards");
+const invSummary = document.getElementById("invSummary");
+const invList = document.getElementById("invList");
+
+const codeBox = document.getElementById("codeBox");
+const activeLabelTag = document.getElementById("activeLabelTag");
+const tracePanelTitle = document.getElementById("tracePanelTitle");
+const traceList = document.getElementById("traceList");
+
+function shortPc(label) {
+  const map = {
+    CheckStock: "Check",
+    DeductAndOrder: "Deduct",
+    ReserveStock: "Reserve",
+    GrantReward: "Reward",
+    Done: "Done"
+  };
+  return map[label] || label;
+}
+
+function getModel() {
+  return MODELS[currentMode];
+}
+
+function stopPlay() {
+  if (playTimer) {
+    clearInterval(playTimer);
+    playTimer = null;
+  }
+  btnPlay.textContent = "▶ 自动演示 BFS";
+}
+
+function togglePlay() {
+  if (playTimer) {
+    stopPlay();
+    return;
+  }
+  const model = getModel();
+  if (currentStepIdx >= model.steps.length - 1) {
+    currentStepIdx = 0;
+  }
+  btnPlay.textContent = "⏸ 暂停演示";
+  const delay = Number(speedSelect.value);
+  playTimer = setInterval(() => {
+    const m = getModel();
+    if (currentStepIdx < m.steps.length - 1) {
+      currentStepIdx += 1;
+      selectedNodeId = null;
+      render();
+    } else {
+      stopPlay();
+    }
+  }, delay);
+}
+
+function setMode(mode) {
+  stopPlay();
+  currentMode = mode;
+  currentStepIdx = 0;
+  selectedNodeId = null;
+  highlightTrace = false;
+
+  document.querySelectorAll(".mode-btn").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.mode === mode);
+  });
+
+  const model = getModel();
+  stepSlider.max = model.steps.length - 1;
+  stepSlider.value = 0;
+
+  btnTrace.textContent = model.isAtomic ? "✨ 高亮正常执行路径" : "🎯 高亮最短反例路径";
+  btnTrace.classList.remove("active");
+  tracePanelTitle.textContent = model.isAtomic
+    ? "✅ OrderAtomic 典型合法执行轨迹（0 违例）"
+    : "🚨 TLC 实际输出的最短反例路径（Error Trace）";
+
+  render();
+}
+
+function renderGraph(model, step) {
+  const layout = computeLayout(model.nodes);
+  const { pos, levelY, depths, svgW, svgH, nodeW, nodeH, padLeft } = layout;
+
+  graphSvg.setAttribute("width", svgW);
+  graphSvg.setAttribute("height", svgH);
+  graphSvg.setAttribute("viewBox", `0 0 ${svgW} ${svgH}`);
+
+  // Build trace sets if highlighted (or auto-highlight when stopping on error)
+  const autoShowErrorTrace = !model.isAtomic && step.isViolation && model.stopOnError;
+  const showTraceNow = highlightTrace || autoShowErrorTrace;
+  const traceNodeSet = new Set(showTraceNow ? model.trace.map(t => t.nodeId) : []);
+  const traceEdgeSet = new Set();
+  if (showTraceNow) {
+    for (let i = 0; i < model.trace.length - 1; i++) {
+      traceEdgeSet.add(`${model.trace[i].nodeId}->${model.trace[i + 1].nodeId}`);
+    }
+  }
+
+  const activeEdgeMap = new Map();
+  step.activeEdges.forEach(ae => {
+    activeEdgeMap.set(`${ae.from}->${ae.to}|${ae.action}`, ae);
+  });
+
+  const inspected = selectedNodeId || step.currentTo;
+
+  let svg = `
+    <defs>
+      <marker id="arr-muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="#475569" />
+      </marker>
+      <marker id="arr-active" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="#94a3b8" />
+      </marker>
+      <marker id="arr-current" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8" />
+      </marker>
+      <marker id="arr-dedup" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="#c084fc" />
+      </marker>
+      <marker id="arr-trace" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="${model.isAtomic ? "#34d399" : "#f43f5e"}" />
+      </marker>
+      <filter id="glow-blue" x="-25%" y="-25%" width="150%" height="150%">
+        <feGaussianBlur stdDeviation="4" result="blur" />
+        <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+      </filter>
+      <filter id="glow-red" x="-25%" y="-25%" width="150%" height="150%">
+        <feGaussianBlur stdDeviation="5" result="blur" />
+        <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+      </filter>
+    </defs>
+  `;
+
+  // Depth swimlanes
+  depths.forEach((d, idx) => {
+    const y = levelY[d];
+    const fill = idx % 2 === 0 ? "rgba(148,163,184,0.03)" : "transparent";
+    svg += `
+      <rect x="8" y="${y - 14}" width="${svgW - 16}" height="${nodeH + 28}" rx="8" fill="${fill}" />
+      <text x="20" y="${y + nodeH / 2 - 4}" fill="#64748b" font-size="11" font-weight="700" font-family="var(--mono)">Depth ${d}</text>
+      <text x="20" y="${y + nodeH / 2 + 12}" fill="#475569" font-size="10" font-family="var(--sans)">${d === 1 ? "初始态" : `第 ${d - 1} 步`}</text>
+    `;
+  });
+
+  // Edges
+  model.edges.forEach((e, idx) => {
+    const p1 = pos[e.from];
+    const p2 = pos[e.to];
+    if (!p1 || !p2) return;
+
+    const key = `${e.from}->${e.to}|${e.action}`;
+    const ae = activeEdgeMap.get(key);
+    const isSeen = Boolean(ae);
+    if (!isSeen && !showSkeleton) return;
+
+    const isCurrentEdge = step.currentEdgeIdx === idx && step.currentFrom === e.from && step.currentTo === e.to;
+    const isTraceEdge = traceEdgeSet.has(`${e.from}->${e.to}`);
+    const isDedup = ae ? ae.isDedup : false;
+
+    let stroke = "#334155";
+    let strokeWidth = 1.4;
+    let dash = "";
+    let marker = "url(#arr-muted)";
+    let opacity = isSeen ? 0.92 : 0.24;
+
+    if (isSeen) {
+      stroke = isDedup ? "#c084fc" : "#64748b";
+      marker = isDedup ? "url(#arr-dedup)" : "url(#arr-active)";
+      if (isDedup) dash = "5 4";
+    }
+    if (isTraceEdge) {
+      stroke = model.isAtomic ? "#34d399" : "#f43f5e";
+      strokeWidth = 3.2;
+      dash = "";
+      marker = "url(#arr-trace)";
+      opacity = 1;
+    }
+    if (isCurrentEdge) {
+      stroke = step.isViolation ? "#f43f5e" : (isDedup ? "#c084fc" : "#38bdf8");
+      strokeWidth = 3.2;
+      marker = step.isViolation ? "url(#arr-trace)" : (isDedup ? "url(#arr-dedup)" : "url(#arr-current)");
+      opacity = 1;
+    }
+
+    if (e.selfLoop) {
+      const lx = p1.x + p1.w;
+      const ly = p1.cy;
+      const dPath = `M ${lx} ${ly - 10} C ${lx + 42} ${ly - 30}, ${lx + 42} ${ly + 30}, ${lx + 2} ${ly + 10}`;
+      svg += `<path class="edge-path" d="${dPath}" fill="none" stroke="${stroke}" stroke-width="${strokeWidth}" stroke-dasharray="${dash || '4 3'}" opacity="${opacity}" marker-end="${marker}" />`;
+      if (isSeen) {
+        svg += `<text x="${lx + 35}" y="${ly + 3}" fill="${isCurrentEdge ? '#e9d5ff' : '#94a3b8'}" font-size="9.5" font-family="var(--mono)">Term</text>`;
+      }
+      return;
+    }
+
+    const x1 = p1.cx;
+    const y1 = p1.y + p1.h;
+    const x2 = p2.cx;
+    const y2 = p2.y;
+    const midY = (y1 + y2) / 2;
+
+    // Slight curve offset so crossing edges look clean
+    const dx = x2 - x1;
+    const c1x = x1 + dx * 0.15;
+    const c2x = x2 - dx * 0.15;
+    const dPath = `M ${x1} ${y1} C ${c1x} ${midY}, ${c2x} ${midY}, ${x2} ${y2 - 2}`;
+
+    svg += `<path class="edge-path" d="${dPath}" fill="none" stroke="${stroke}" stroke-width="${strokeWidth}" stroke-dasharray="${dash}" opacity="${opacity}" marker-end="${marker}" />`;
+
+    // Edge label pill (show on active edges, trace edges, or current edge)
+    if (isCurrentEdge || isTraceEdge || (isSeen && model.nodes.length <= 15)) {
+      const lx = (x1 + x2) / 2 + (dx > 0 ? 6 : dx < 0 ? -6 : 0);
+      const ly = midY - 2;
+      const shortAct = e.action
+        .replace("DeductAndOrder", "Deduct")
+        .replace("CheckStock", "Check")
+        .replace("ReserveStock", "Reserve")
+        .replace("GrantReward", "Reward");
+      const labelW = shortAct.length * 6.2 + 10;
+      const bgFill = isCurrentEdge
+        ? (step.isViolation ? "#881337" : (isDedup ? "#4c1d95" : "#0c4a6e"))
+        : isTraceEdge
+          ? (model.isAtomic ? "#064e3b" : "#881337")
+          : "#0f172a";
+      const txtFill = isCurrentEdge || isTraceEdge ? "#ffffff" : (isDedup ? "#d8b4fe" : "#94a3b8");
+
+      svg += `
+        <g opacity="${isCurrentEdge || isTraceEdge ? 1 : 0.88}">
+          <rect class="edge-label-bg" x="${lx - labelW / 2}" y="${ly - 9}" width="${labelW}" height="16" fill="${bgFill}" stroke="${stroke}" stroke-width="0.9" />
+          <text x="${lx}" y="${ly + 2.5}" text-anchor="middle" fill="${txtFill}" font-size="9.5" font-weight="${isCurrentEdge || isTraceEdge ? 700 : 500}" font-family="var(--mono)">${shortAct}</text>
+        </g>
+      `;
+    }
+  });
+
+  // Nodes
+  model.nodes.forEach(n => {
+    const p = pos[n.id];
+    const isVisited = step.visited.has(n.id);
+    if (!isVisited && !showSkeleton) return;
+
+    const isInQueue = step.queue.includes(n.id);
+    const isExpanding = step.currentFrom === n.id;
+    const isCurrentTo = step.currentTo === n.id;
+    const isSelected = inspected === n.id;
+    const isViol = n.stock < 0;
+    const isTraceNode = traceNodeSet.has(n.id);
+
+    let fill = "#1e293b";
+    let stroke = "#475569";
+    let strokeWidth = 1.6;
+    let dash = "";
+    let filter = "";
+    let opacity = isVisited ? 1 : 0.28;
+
+    if (!isVisited) {
+      fill = "#0f172a";
+      stroke = "#334155";
+      dash = "4 3";
+    } else if (isViol) {
+      fill = "rgba(244, 63, 94, 0.22)";
+      stroke = "#f43f5e";
+      strokeWidth = 2.6;
+      filter = "url(#glow-red)";
+    } else if (isExpanding) {
+      fill = "rgba(56, 189, 248, 0.2)";
+      stroke = "#38bdf8";
+      strokeWidth = 2.6;
+      filter = "url(#glow-blue)";
+    } else if (isInQueue) {
+      fill = "rgba(251, 191, 36, 0.12)";
+      stroke = "#fbbf24";
+      strokeWidth = 2.1;
+    } else if (n.terminal) {
+      fill = "rgba(52, 211, 153, 0.14)";
+      stroke = "#34d399";
+      strokeWidth = 2.2;
+    } else if (n.trap) {
+      fill = "rgba(251, 146, 60, 0.14)";
+      stroke = "#fb923c";
+      strokeWidth = 2.1;
+    }
+
+    if (isTraceNode && isVisited && !isViol) {
+      stroke = model.isAtomic ? "#34d399" : "#f43f5e";
+      strokeWidth = 2.6;
+    }
+
+    const stockColor = n.stock < 0 ? "#fb7185" : (n.stock === 0 ? "#94a3b8" : "#34d399");
+    const stockBg = n.stock < 0 ? "rgba(244,63,94,0.35)" : (n.stock === 0 ? "rgba(148,163,184,0.16)" : "rgba(52,211,153,0.18)");
+
+    const queuePos = step.queue.indexOf(n.id);
+
+    svg += `
+      <g class="node-group" data-node-id="${n.id}" opacity="${opacity}">
+        ${isSelected ? `<rect x="${p.x - 4}" y="${p.y - 4}" width="${p.w + 8}" height="${p.h + 8}" rx="13" fill="none" stroke="#ffffff" stroke-width="2" stroke-dasharray="4 2" />` : ""}
+        <rect class="node-rect" x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" rx="10" fill="${fill}" stroke="${stroke}" stroke-width="${strokeWidth}" stroke-dasharray="${dash}" filter="${filter}" />
+
+        <!-- Top row: ID + stock pill -->
+        <text x="${p.x + 10}" y="${p.y + 18}" fill="#f8fafc" font-size="12" font-weight="700" font-family="var(--mono)">${n.id}${n.trap ? " ⚠️" : ""}${isViol ? " 💥" : ""}${n.terminal && !isViol ? " ✓" : ""}</text>
+        <rect x="${p.x + p.w - 60}" y="${p.y + 6}" width="52" height="16" rx="8" fill="${stockBg}" />
+        <text x="${p.x + p.w - 34}" y="${p.y + 17.5}" text-anchor="middle" fill="${stockColor}" font-size="10.5" font-weight="700" font-family="var(--mono)">stk=${n.stock}</text>
+
+        <!-- PC row -->
+        <text x="${p.x + 10}" y="${p.y + 37}" fill="#cbd5e1" font-size="10.5" font-family="var(--mono)">u1:${shortPc(n.pc.u1)} · u2:${shortPc(n.pc.u2)}</text>
+
+        <!-- Orders & Rewards row -->
+        <text x="${p.x + 10}" y="${p.y + 54}" fill="#94a3b8" font-size="10" font-family="var(--mono)">ord:${n.orders.u1.slice(0,4)}/${n.orders.u2.slice(0,4)} rwd:${n.rewards.u1}/${n.rewards.u2}</text>
+
+        <!-- Queue position badge -->
+        ${isVisited && queuePos >= 0 ? `
+          <rect x="${p.x + p.w - 28}" y="${p.y - 10}" width="32" height="16" rx="8" fill="#fbbf24" />
+          <text x="${p.x + p.w - 12}" y="${p.y + 1.5}" text-anchor="middle" fill="#0f172a" font-size="9.5" font-weight="800" font-family="var(--mono)">Q${queuePos + 1}</text>
+        ` : ""}
+        ${isVisited && isCurrentTo && !isExpanding && queuePos < 0 && isViol ? `
+          <rect x="${p.x + p.w - 42}" y="${p.y - 10}" width="46" height="16" rx="8" fill="#f43f5e" />
+          <text x="${p.x + p.w - 19}" y="${p.y + 1.5}" text-anchor="middle" fill="#fff" font-size="9.5" font-weight="800" font-family="var(--mono)">ERROR</text>
+        ` : ""}
+      </g>
+    `;
+  });
+
+  graphSvg.innerHTML = svg;
+
+  // Bind click events to nodes
+  graphSvg.querySelectorAll(".node-group").forEach(el => {
+    el.addEventListener("click", () => {
+      selectedNodeId = el.getAttribute("data-node-id");
+      render();
+    });
+  });
+}
+
+function renderInspector(model, step) {
+  const nodeId = selectedNodeId || step.currentTo || model.nodes[0].id;
+  const node = model.nodeMap[nodeId];
+  const parentInfo = model.parentEdge[nodeId];
+  const parentNode = parentInfo ? model.nodeMap[parentInfo.from] : null;
+
+  inspectedId.textContent = `${node.id} (Depth ${node.depth})`;
+  inspectedAction.textContent = parentInfo
+    ? `来源：${parentInfo.from} --[${parentInfo.action}]--> ${node.id}`
+    : "来源：Initial predicate (Init)";
+  inspectedFp.textContent = `TLC FP: ${node.fp}`;
+
+  function fmtDiff(val, changed, danger) {
+    if (danger) return `<span class="var-danger">${val}</span>`;
+    if (changed) return `<span class="var-changed">${val}</span>`;
+    return val;
+  }
+
+  const pcU1Changed = parentNode && parentNode.pc.u1 !== node.pc.u1;
+  const pcU2Changed = parentNode && parentNode.pc.u2 !== node.pc.u2;
+  vPc.innerHTML = `[u1 |-> "${fmtDiff(node.pc.u1, pcU1Changed)}", u2 |-> "${fmtDiff(node.pc.u2, pcU2Changed)}"]`;
+
+  const stockChanged = parentNode && parentNode.stock !== node.stock;
+  vStock.innerHTML = fmtDiff(node.stock, stockChanged, node.stock < 0) + (node.stock < 0 ? "  ← 违例！" : "");
+
+  const ordU1Changed = parentNode && parentNode.orders.u1 !== node.orders.u1;
+  const ordU2Changed = parentNode && parentNode.orders.u2 !== node.orders.u2;
+  vOrders.innerHTML = `[u1 |-> "${fmtDiff(node.orders.u1, ordU1Changed)}", u2 |-> "${fmtDiff(node.orders.u2, ordU2Changed)}"]`;
+
+  const rwdU1Changed = parentNode && parentNode.rewards.u1 !== node.rewards.u1;
+  const rwdU2Changed = parentNode && parentNode.rewards.u2 !== node.rewards.u2;
+  vRewards.innerHTML = `[u1 |-> ${fmtDiff(node.rewards.u1, rwdU1Changed)}, u2 |-> ${fmtDiff(node.rewards.u2, rwdU2Changed)}]`;
+
+  // Invariants
+  const invs = evaluateInvariants(node);
+  const failedCount = invs.filter(x => !x.pass).length;
+  invSummary.textContent = failedCount === 0 ? "5/5 PASS" : `${5 - failedCount}/5 PASS · ${failedCount} FAIL`;
+  invSummary.style.color = failedCount === 0 ? "var(--green)" : "var(--red)";
+
+  invList.innerHTML = invs.map(inv => `
+    <div class="inv-row ${inv.pass ? "" : "fail"}">
+      <div>
+        <div class="inv-name">${inv.name}</div>
+        <div class="inv-detail">${inv.detail}</div>
+      </div>
+      <span class="inv-status ${inv.pass ? "pass" : "fail"}">${inv.pass ? "TRUE" : "FALSE"}</span>
+    </div>
+  `).join("");
+}
+
+function renderCodeSync(model, step) {
+  const lines = model.isAtomic ? PLUSCAL_CODE.atomic : PLUSCAL_CODE.naive;
+  const activeLabel = step.label;
+  activeLabelTag.textContent = activeLabel ? `当前执行 Label: ${activeLabel}` : "Init / Idle";
+
+  codeBox.innerHTML = lines.map(line => {
+    const isHit = activeLabel && line.label === activeLabel;
+    const cls = isHit ? (line.danger && step.isViolation ? "hl-danger" : "hl") : "";
+    return `<div class="code-line ${cls}">${line.text}</div>`;
+  }).join("");
+}
+
+function renderTracePanel(model, step) {
+  const inspected = selectedNodeId || step.currentTo;
+  traceList.innerHTML = model.trace.map((item, idx) => {
+    const n = model.nodeMap[item.nodeId];
+    const isViol = n.stock < 0;
+    const isActive = inspected === item.nodeId;
+    return `
+      <div class="trace-step ${isActive ? "active" : ""} ${isViol ? "viol" : ""}" data-trace-node="${item.nodeId}">
+        <div class="trace-step-head">
+          <span>State ${idx + 1}: <code>${item.nodeId}</code> · ${item.action}</span>
+          <span style="font-family: var(--mono); color: ${isViol ? "var(--red)" : "var(--text-muted)"};">
+            stock = ${n.stock} ${isViol ? "💥 NoOversell FAIL" : ""}
+          </span>
+        </div>
+        <div class="trace-step-body">
+          pc = [u1: ${n.pc.u1}, u2: ${n.pc.u2}] · orders = [u1: ${n.orders.u1}, u2: ${n.orders.u2}] · rewards = [u1: ${n.rewards.u1}, u2: ${n.rewards.u2}]
+        </div>
+      </div>
+    `;
+  }).join("");
+
+  traceList.querySelectorAll(".trace-step").forEach(el => {
+    el.addEventListener("click", () => {
+      selectedNodeId = el.getAttribute("data-trace-node");
+      render();
+    });
+  });
+}
+
+function render() {
+  const model = getModel();
+  const step = model.steps[currentStepIdx];
+
+  // Slider & buttons
+  stepSlider.value = currentStepIdx;
+  stepCounter.textContent = `Step ${currentStepIdx} / ${model.steps.length - 1}`;
+  btnPrev.disabled = currentStepIdx === 0;
+  btnReset.disabled = currentStepIdx === 0;
+  btnNext.disabled = currentStepIdx >= model.steps.length - 1;
+  btnEnd.disabled = currentStepIdx >= model.steps.length - 1;
+
+  // Narration
+  narrationBox.className = "narration " + (step.type === "error" ? "error" : step.type === "success" ? "success" : step.type === "dedup" ? "dedup" : "");
+  const iconMap = { init: "🚀", normal: "🔎", dedup: "♻️", error: "💥", success: "✅" };
+  narrationBox.querySelector(".narration-icon").textContent = iconMap[step.type] || "🔎";
+  narrationText.textContent = step.narration;
+
+  // Metrics
+  mGenerated.textContent = step.generated;
+  mDistinct.textContent = step.distinct;
+  mQueue.textContent = step.queue.length;
+  mDedup.textContent = step.dedupHits;
+  depthBadge.textContent = `Depth: ${step.depth}`;
+  expandingTag.textContent = step.currentFrom ? `正在展开：${step.currentFrom}` : "当前展开：-";
+
+  // Queue chips
+  if (step.queue.length === 0) {
+    queueChips.innerHTML = `<span class="q-chip empty">（队列为空 — 搜索结束）</span>`;
+  } else {
+    queueChips.innerHTML = step.queue.map((id, i) => `
+      <span class="q-chip ${i === 0 ? "head" : ""}" data-q-id="${id}" title="${i === 0 ? "下一个即将出队展开" : "等待展开"}">${id}</span>
+    `).join("");
+    queueChips.querySelectorAll(".q-chip[data-q-id]").forEach(el => {
+      el.addEventListener("click", () => {
+        selectedNodeId = el.getAttribute("data-q-id");
+        render();
+      });
+    });
+  }
+
+  renderGraph(model, step);
+  renderInspector(model, step);
+  renderCodeSync(model, step);
+  renderTracePanel(model, step);
+}
+
+// ============================================================================
+// Event Bindings
+// ============================================================================
+modeTabs.querySelectorAll(".mode-btn").forEach(btn => {
+  btn.addEventListener("click", () => setMode(btn.dataset.mode));
+});
+
+btnReset.addEventListener("click", () => { stopPlay(); currentStepIdx = 0; selectedNodeId = null; render(); });
+btnPrev.addEventListener("click", () => { stopPlay(); if (currentStepIdx > 0) { currentStepIdx--; selectedNodeId = null; render(); } });
+btnNext.addEventListener("click", () => { stopPlay(); const m = getModel(); if (currentStepIdx < m.steps.length - 1) { currentStepIdx++; selectedNodeId = null; render(); } });
+btnEnd.addEventListener("click", () => { stopPlay(); currentStepIdx = getModel().steps.length - 1; selectedNodeId = null; render(); });
+btnPlay.addEventListener("click", togglePlay);
+
+stepSlider.addEventListener("input", () => {
+  stopPlay();
+  currentStepIdx = Number(stepSlider.value);
+  selectedNodeId = null;
+  render();
+});
+
+speedSelect.addEventListener("change", () => {
+  if (playTimer) {
+    stopPlay();
+    togglePlay();
+  }
+});
+
+chkSkeleton.addEventListener("change", () => {
+  showSkeleton = chkSkeleton.checked;
+  render();
+});
+
+btnTrace.addEventListener("click", () => {
+  highlightTrace = !highlightTrace;
+  btnTrace.classList.toggle("active", highlightTrace);
+  // Jump to end if currently at step 0 so trace nodes are visible
+  if (highlightTrace && currentStepIdx === 0) {
+    currentStepIdx = getModel().steps.length - 1;
+  }
+  render();
+});
+
+window.addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return;
+  if (e.key === "ArrowRight") {
+    e.preventDefault();
+    btnNext.click();
+  } else if (e.key === "ArrowLeft") {
+    e.preventDefault();
+    btnPrev.click();
+  } else if (e.key === " ") {
+    e.preventDefault();
+    togglePlay();
+  }
+});
+
+// Boot
+setMode("naive_stop");
+</script>
+</body>
+</html>
