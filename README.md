@@ -47,7 +47,8 @@ make check SPEC=specs/05_concurrent_cancel/OrderCancelFixed.tla
 │   ├── 03-phase2-network-faults.md  # Phase 2: 超时误回滚白嫖资损与无幂等重复发奖
 │   ├── 04-phase3-outbox-retry.md    # Phase 3: Outbox 重试 + Fairness 验证 Safety & Liveness
 │   ├── 05-phase4-pure-tla.md        # Phase 4: 纯 TLA+ 与 PlusCal 深度对比
-│   └── 06-phase5-concurrent-cancel.md # Phase 5: 并发取消竞态与下游关单互斥协议
+│   ├── 06-phase5-concurrent-cancel.md # Phase 5: 并发取消竞态与下游关单互斥协议
+│   └── 07-ai-workflow-and-industry-cases.md # 实战方法论: AI+TLA+ 工作流与业界案例参考
 └── specs/
     ├── 01_naive/                    # Phase 1: OrderNaive & OrderAtomic
     ├── 02_network_fault/            # Phase 2: OrderTimeoutBug & OrderNoIdemBug

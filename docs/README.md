@@ -61,3 +61,4 @@
 - [04-phase3-outbox-retry.md](./04-phase3-outbox-retry.md)：Phase 3 — 本地事务 + 下游幂等锁定终态 + 异步重试，配合 `fair process` 验证 Safety & Liveness（含无 Fairness 活性违例对照）
 - [05-phase4-pure-tla.md](./05-phase4-pure-tla.md)：Phase 4 — 手写纯 TLA+ 状态机（`OrderPureTLA`）与 PlusCal 深度对比（状态数从 801 降至 414）
 - [06-phase5-concurrent-cancel.md](./06-phase5-concurrent-cancel.md)：Phase 5 — 用户主动取消 vs 异步重试并发竞态（`OrderCancelBug`）与下游关单线性化协议修复（`OrderCancelFixed`）
+- [07-ai-workflow-and-industry-cases.md](./07-ai-workflow-and-industry-cases.md)：实战方法论 — 新系统设计中的「人 + AI + TLA+」5 步工作流、Prompt 模板与业界经典案例（AWS / MongoDB / Confluent / Cosmos DB / PolarDB 等）

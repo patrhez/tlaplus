@@ -67,6 +67,7 @@
 | :--- | :--- | :--- |
 | 2026-12-08 ~ 09 | Phase 0 & Phase 1 | 明确业务建模路线；安装 OpenJDK 27 与 `tla2tools.jar`；完成 `OrderNaive`（抓超卖）与 `OrderAtomic`（原子修复）；沉淀 `docs/01`、`docs/02` 与交接文档。 |
 | 2026-12-09 | Phase 1 可视化 & Phase 2 ~ 5 全套完结 | 制作基于真实 TLC `-dump dot` 数据的交互式 BFS 可视化页面 `docs/phase1-bfs-visualizer.html`；依次完成 Phase 2（超时回滚资损 + 无幂等重复发奖）、Phase 3（Outbox 异步重试 + Fairness 验证 Safety & Liveness）、Phase 4（纯 TLA+ 手写对比）以及 Phase 5（用户取消并发竞态与下游关单线性化协议），并完成全部学习笔记 `docs/03` ~ `docs/06`。 |
+| 2026-12-10 | 实战方法论与业界案例沉淀 | 新增 `docs/07-ai-workflow-and-industry-cases.md`，整理从零设计新系统的「人 + AI + TLA+」5 步工作流、可复用 Prompt 模板，以及 AWS / Marc Brooker / MongoDB / Confluent / Cosmos DB / PolarDB / Elasticsearch / Hillel Wayne 等工业界经典实践案例。 |
 
 ---
 
